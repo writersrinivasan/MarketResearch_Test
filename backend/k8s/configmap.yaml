@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+  namespace: market-research-ai
+data:
+  ENVIRONMENT: "production"
+  DEBUG: "false"
+  LOG_LEVEL: "INFO"
+  HOST: "0.0.0.0"
+  PORT: "8000"
+  DATABASE_URL: "postgresql+asyncpg://mruser:mrpassword123@postgres-service:5432/market_research"
+  REDIS_URL: "redis://:redispassword123@redis-service:6379/0"
+  RATE_LIMIT_REQUESTS: "100"
+  RATE_LIMIT_WINDOW: "60"
+  CACHE_TTL_DEFAULT: "3600"
+  CACHE_TTL_QUERIES: "1800"
+  CACHE_TTL_MARKET_DATA: "300"
+  MAX_CONCURRENT_QUERIES: "50"
+  QUERY_TIMEOUT: "30"
+  MAX_CONTEXT_TOKENS: "4000"
+  ENABLE_METRICS: "true"
+  METRICS_PORT: "9090"
+  ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+  CORS_ORIGINS: '["https://your-frontend-domain.com"]'

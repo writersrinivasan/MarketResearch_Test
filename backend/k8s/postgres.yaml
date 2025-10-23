@@ -1,0 +1,131 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-deployment
+  namespace: market-research-ai
+  labels:
+    app: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: POSTGRES_USER
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: POSTGRES_PASSWORD
+        - name: POSTGRES_DB
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: POSTGRES_DB
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
+        - name: init-db
+          mountPath: /docker-entrypoint-initdb.d
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: postgres-storage
+        persistentVolumeClaim:
+          claimName: postgres-pvc
+      - name: init-db
+        configMap:
+          name: postgres-init
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: market-research-ai
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: market-research-ai
+spec:
+  selector:
+    app: postgres
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: market-research-ai
+data:
+  init.sql: |
+    -- Initialize database schema
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    
+    -- Create users table
+    CREATE TABLE IF NOT EXISTS users (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        email VARCHAR(255) UNIQUE NOT NULL,
+        username VARCHAR(100) UNIQUE NOT NULL,
+        full_name VARCHAR(255),
+        hashed_password VARCHAR(255) NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE NOT NULL,
+        is_verified BOOLEAN DEFAULT FALSE NOT NULL,
+        preferences JSONB DEFAULT '{}' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        last_login TIMESTAMP
+    );
+    
+    -- Create research_queries table
+    CREATE TABLE IF NOT EXISTS research_queries (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        user_id UUID NOT NULL,
+        query_text TEXT NOT NULL,
+        domain VARCHAR(100),
+        intent VARCHAR(100),
+        status VARCHAR(50) DEFAULT 'pending' NOT NULL,
+        priority VARCHAR(20) DEFAULT 'normal' NOT NULL,
+        parameters JSONB DEFAULT '{}' NOT NULL,
+        result JSONB,
+        metadata JSONB DEFAULT '{}' NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+        completed_at TIMESTAMP,
+        processing_time FLOAT
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_queries_user_id ON research_queries(user_id);
+    CREATE INDEX IF NOT EXISTS idx_queries_status ON research_queries(status);
+    CREATE INDEX IF NOT EXISTS idx_queries_domain ON research_queries(domain);
+    CREATE INDEX IF NOT EXISTS idx_queries_created_at ON research_queries(created_at);
